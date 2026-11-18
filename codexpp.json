@@ -1,0 +1,18 @@
+{
+  "id": "session-context-bars",
+  "name": "会话上下文进度条",
+  "version": "0.1.0",
+  "description": "在会话列表及活动会话列表底部显示当前上下文占用细进度条。",
+  "engines": {
+    "codexpp": 1
+  },
+  "renderer": [
+    "renderer.js"
+  ],
+  "permissions": {
+    "routes": [
+      "/thread-usage-live"
+    ]
+  },
+  "repository": "bighamx/codexpp-session-context-bars"
+}
