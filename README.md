@@ -14,6 +14,12 @@
 | 本地路由 | `/thread-usage-live` |
 | 页面脚本 | `renderer.js` |
 
+## 开发验证
+
+使用已有的 Playwright 和 Chromium 运行 `node tests/render-performance.cjs`。
+可通过 `NODE_PATH` 指向已有依赖，通过 `CODEX_TEST_BROWSER_PATH` 指定 Chromium 可执行文件。
+测试覆盖重复扫描合并、布局读写分批、用量数值显示和卸载清理。
+
 ---
 
 这是一个 [Codex #](https://github.com/BigPizzaV3/CodexPlusPlus) 拓展（topic：`codexpp-extension`）。

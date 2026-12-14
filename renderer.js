@@ -7,6 +7,7 @@ codexPlus.extension((ctx) => {
   let alive = true;
   let refreshing = false;
   let scheduled = false;
+  let renderFrame = 0;
   const number = new Intl.NumberFormat('zh-CN');
 
   function sessionId(row) {
@@ -46,8 +47,24 @@ codexPlus.extension((ctx) => {
 
   function mount() {
     if (!alive) return;
+    const plans = [];
+    // 先完成所有布局读取，再插入节点和绘制，避免每一行都强制重算布局。
     for (const row of document.querySelectorAll(ROW)) {
-      let bar = Array.from(row.children).find(child => child.matches?.(BAR));
+      const bar = Array.from(row.children).find(child => child.matches?.(BAR));
+      const title = row.querySelector('[data-thread-title="true"]');
+      let left = null;
+      if (title) {
+        const rowRect = row.getBoundingClientRect();
+        const titleRect = title.getBoundingClientRect();
+        if (rowRect.width > 0 && titleRect.width > 0) {
+          left = `${Math.max(12, titleRect.left - rowRect.left - row.clientLeft)}px`;
+        }
+      }
+      plans.push({ row, bar, left });
+    }
+    for (const plan of plans) {
+      const { row, left } = plan;
+      let { bar } = plan;
       if (!bar) {
         bar = document.createElement('div');
         bar.dataset.codexPlusExt = OWNER;
@@ -60,17 +77,18 @@ codexPlus.extension((ctx) => {
         bar.append(fill);
         row.append(bar);
       }
-      const title = row.querySelector('[data-thread-title="true"]');
-      if (title) {
-        const rowRect = row.getBoundingClientRect();
-        const titleRect = title.getBoundingClientRect();
-        if (rowRect.width > 0 && titleRect.width > 0) {
-          const left = `${Math.max(12, titleRect.left - rowRect.left - row.clientLeft)}px`;
-          if (bar.style.left !== left) bar.style.left = left;
-        }
-      }
+      if (!row.hasAttribute('data-context-usage-mounted')) row.setAttribute('data-context-usage-mounted', 'true');
+      if (left !== null && bar.style.left !== left) bar.style.left = left;
       paint(row, bar);
     }
+  }
+
+  function scheduleRender() {
+    if (!alive || document.hidden || renderFrame) return;
+    renderFrame = requestAnimationFrame(() => {
+      renderFrame = 0;
+      mount();
+    });
   }
 
   function visible(row) {
@@ -101,7 +119,7 @@ codexPlus.extension((ctx) => {
     if (!alive || document.hidden || refreshing) return;
     refreshing = true;
     try {
-      mount();
+      scheduleRender();
       const wanted = new Map();
       for (const row of document.querySelectorAll(ROW)) {
         if (!visible(row)) continue;
@@ -120,7 +138,7 @@ codexPlus.extension((ctx) => {
         while (alive && cursor < ids.length) {
           const id = ids[cursor++];
           await load(id);
-          mount();
+          scheduleRender();
         }
       };
       await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker));
@@ -134,7 +152,7 @@ codexPlus.extension((ctx) => {
   }
 
   function schedule() {
-    mount();
+    scheduleRender();
     if (scheduled) return;
     scheduled = true;
     ctx.setTimeout(() => { scheduled = false; void refresh(); }, 250);
@@ -145,7 +163,7 @@ codexPlus.extension((ctx) => {
     style.id = 'codex-plus-ext-session-context-bars-style';
     style.dataset.codexPlusExt = OWNER;
     style.textContent = `
-      ${ROW}:has(> ${BAR}) { position: relative; }
+      ${ROW}[data-context-usage-mounted="true"] { position: relative; }
       ${ROW} > ${BAR} {
         position: absolute; left: 12px; right: 12px; bottom: 2px;
         height: 1.5px; border-radius: 2px; overflow: hidden; z-index: 1;
@@ -161,8 +179,10 @@ codexPlus.extension((ctx) => {
     document.head.append(style);
     return () => {
       alive = false;
+      cancelAnimationFrame(renderFrame);
       style.remove();
       document.querySelectorAll(`[data-codex-plus-ext="${OWNER}"]${BAR}`).forEach(node => node.remove());
+      document.querySelectorAll(`${ROW}[data-context-usage-mounted]`).forEach(node => node.removeAttribute('data-context-usage-mounted'));
       cache.clear();
     };
   });
